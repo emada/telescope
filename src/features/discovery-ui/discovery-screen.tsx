@@ -338,7 +338,7 @@ export function DiscoveryScreen({
       <form
         onSubmit={onSubmit}
         noValidate
-        aria-label="Refine or follow up"
+        aria-label="Follow-up"
         className="sticky bottom-[calc(76px+env(safe-area-inset-bottom))] z-10 mt-8 flex flex-col gap-1 rounded-[14px] border border-[#3a3a4a] bg-[rgba(20,20,27,.96)] p-3 shadow-[0_10px_30px_rgba(0,0,0,.5)] md:bottom-4"
       >
         <label htmlFor={fieldId} className="sr-only">
