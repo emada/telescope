@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<!--
+Reference prototype for docs/SPEC.md. Not production code: SPEC.md governs.
+Screens:
+  #sign-up: email, password, display name; signed in at once, no confirmation (R1, R2)
+  #sign-in: sign in, then on to the requested route (?next=) (R2)
+  #discover: request box; films arrive one by one with "why it fits" (R3, R4, D4, R12)
+  #discover/<id>: one saved discovery; follow-ups refine, no repeats; select films, Recommend (R5, R6, R7)
+  #discoveries: my conversations, newest first; reopen and continue (R6)
+  #collections: my collections, private or published (R7, R9)
+  #collections/add?films=<ids>&conv=<id>: new or existing collection, notes prefilled and editable (R7)
+  #collections/<id>: owner editor: title, intro, notes, remove film, publish/unpublish, delete (R7, R8, R9)
+  #explore: published collections newest first: curator, title, intro, count, title-card strip (R10)
+  #explore/<id>: a published collection's films and notes, with Recommend (R10, R11)
+  #recommend/film/<id> and #recommend/collection/<id>: friend's email + optional message (R11, D6, A1)
+  Not found: unknown route, unknown film, someone else's private collection (R8)
+Journeys:
+  Demo: #sign-up → #discover → #discover/<id> (demo request, then the refinement, tick 3 films)
+        → #collections/add → #collections/<id> (edit a note, Publish) → #explore → #explore/<id>
+        → #recommend/collection/<id> ("Use my address", Send)
+  Sign-in wall: any route signed out → #sign-in?next=<route> → <route>
+  Reopen: #discoveries → #discover/<id> → follow-up message
+  Recommend a film: #discover/<id> → #recommend/film/<id>
+  Privacy: #collections/c-tomasz-draft (Tomasz Brenner's private draft) → not found (sign in as tomasz to see it)
+States and roles:
+  One role, Member. Signed out: only #sign-in / #sign-up; owner sees the editor, others get not found.
+  Discover: empty request, validation, loading (skeletons), streaming, done, error + retry.
+  Recommend: invalid email, sending, sent, send failure (kept form values).
+  Collections: empty lists, private, published, unpublished, delete confirmation, title required.
+  Failures are triggered from the "Prototype" panel (one-shot toggles).
+Illustrative only:
+  The "Prototype" panel and the "Badges" toggle; seeded logins demo@ / ines@ / tomasz@example.com,
+  password telescope1; the "Use the demo request/refinement" chips; "Use my address";
+  the email preview after a send; the "Changes saved" toasts.
+  Picks are scripted (first request, one refinement, one more); a fourth follow-up says so.
+  Films use designed title cards only (no remote images in a prototype); curators and members are fictional.
+  State lives in memory: reloading resets to the seed and asks you to sign in again.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeleScope — prototype</title>
+<style>
+:root{
+  --bg:#0a0a0e; --surface:#14141b; --surface2:#1c1c25; --line:#2a2a36; --line2:#3a3a4a;
+  --text:#ecebf2; --muted:#9b99ad; --faint:#6e6c80;
+  --accent:#e9b44c; --accent-ink:#1a1306; --danger:#ff7a7a; --ok:#7ad6a2;
+  --r:10px; --serif:Georgia,"Iowan Old Style","Palatino Linotype",serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(1200px 500px at 50% -200px,#1b1726 0%,transparent 70%),var(--bg);background-attachment:fixed;color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+a{color:inherit}
+h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0;letter-spacing:.005em}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.15}
+h2{font-size:22px;line-height:1.25}
+h3{font-size:19px;line-height:1.25}
+p{margin:0}
+.muted{color:var(--muted)} .faint{color:var(--faint)} .small{font-size:13px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.stack>*+*{margin-top:16px} .stack-sm>*+*{margin-top:8px} .stack-lg>*+*{margin-top:32px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.wrap{overflow-wrap:anywhere}
+
+/* header + nav */
+.hdr{position:sticky;top:0;z-index:20;background:rgba(10,10,14,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.hdr-in{max-width:1120px;margin:0 auto;padding:0 24px;height:60px;display:flex;align-items:center;gap:24px}
+.brand{font-family:var(--serif);font-size:21px;text-decoration:none;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent)}
+.topnav{display:flex;gap:4px;flex:1}
+.topnav a,.bottomnav a{text-decoration:none;color:var(--muted);border-radius:8px}
+.topnav a{padding:8px 12px}
+.topnav a:hover{color:var(--text)}
+.topnav a[aria-current=page]{color:var(--text);background:var(--surface2)}
+.who{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;white-space:nowrap}
+.who a{color:var(--muted)}
+.bottomnav{display:none}
+main{max-width:1120px;margin:0 auto;padding:32px 24px 96px}
+
+@media (max-width:767px){
+  .hdr-in{padding:0 16px;height:52px;gap:12px}
+  .topnav,.who .name{display:none}
+  .who{margin-left:auto}
+  main{padding:20px 16px 150px}
+  .bottomnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(14,14,19,.96);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .bottomnav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:6px 0}
+  .bottomnav a[aria-current=page]{color:var(--accent)}
+  .bottomnav svg{width:22px;height:22px}
+}
+
+/* buttons + forms */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid var(--line2);background:var(--surface2);color:var(--text);font:inherit;font-size:14px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#55556a}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--danger);border-color:#5a2a30;background:transparent}
+.btn.sm{min-height:32px;padding:4px 12px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--line2);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted);background:transparent;cursor:pointer;font-family:inherit}
+.chip:hover{color:var(--text)}
+label.lbl{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+input[type=text],input[type=email],input[type=password],textarea,select{width:100%;background:var(--surface);border:1px solid var(--line2);border-radius:8px;color:var(--text);font:inherit;padding:10px 12px}
+textarea{resize:vertical;min-height:80px;line-height:1.5}
+input:focus,textarea:focus,select:focus,.btn:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[aria-invalid=true]{border-color:var(--danger)!important}
+.err{color:var(--danger);font-size:13px;margin-top:6px;min-height:0}
+.err:empty{display:none}
+.field+.field{margin-top:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px}
+@media (max-width:767px){.panel{padding:16px}}
+.alert{border-radius:8px;padding:12px 16px;border:1px solid var(--line2);background:var(--surface2);font-size:14px}
+.alert.error{border-color:#6b2c33;background:#2a1418}
+.alert.ok{border-color:#265a3e;background:#12241a}
+.alert.info{border-color:#4a3e1e;background:#1f1a0e}
+.check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;color:var(--muted);user-select:none}
+.check input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12px;border-radius:999px;padding:2px 10px;border:1px solid var(--line2);color:var(--muted)}
+.status.pub{color:var(--ok);border-color:#265a3e}
+
+/* illustrative badge */
+.badge-ill{display:inline-block;vertical-align:middle;font:600 10px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#d7a8ff;border:1px dashed #8a5fb0;border-radius:4px;padding:3px 5px;margin-left:6px;white-space:nowrap}
+body.hide-badges .badge-ill{display:none}
+
+/* title card */
+.tc{container-type:inline-size;aspect-ratio:2/3;border-radius:6px;overflow:hidden;position:relative;width:100%;
+  background:radial-gradient(130% 70% at 15% 0%,hsl(var(--h1) 55% 34% / .9) 0%,transparent 62%),linear-gradient(165deg,hsl(var(--h1) 38% 17%),hsl(var(--h2) 45% 7%));
+  border:1px solid hsl(var(--h1) 40% 40% / .35);color:hsl(var(--h1) 55% 90%);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.tc-in{position:absolute;inset:0;padding:9cqi;display:flex;flex-direction:column;justify-content:space-between}
+.tc-top{font-size:5.5cqi;letter-spacing:.2em;text-transform:uppercase;opacity:.65}
+.tc-title{font-family:var(--serif);font-size:14cqi;line-height:1.04;overflow-wrap:anywhere;hyphens:auto}
+.tc-rule{height:1px;background:currentColor;opacity:.35;margin:5cqi 0}
+.tc-meta{font-size:6.2cqi;letter-spacing:.06em;text-transform:uppercase;opacity:.85;line-height:1.35}
+.tc.v1 .tc-in{justify-content:flex-end;gap:4cqi} .tc.v1 .tc-top{position:absolute;top:9cqi;left:9cqi}
+.tc.v2 .tc-in{inset:5cqi;border:1px solid hsl(var(--h1) 50% 70% / .35);text-align:center;align-items:center;justify-content:center;gap:5cqi}
+.tc.v2 .tc-top{position:absolute;top:6cqi}
+.tc.v2 .tc-meta{position:absolute;bottom:7cqi;left:6cqi;right:6cqi}
+.tc.mini .tc-top,.tc.mini .tc-meta,.tc.mini .tc-rule{display:none}
+.tc.mini .tc-title{font-size:12.5cqi;overflow-wrap:break-word}
+
+/* film card */
+.film{display:grid;grid-template-columns:132px 1fr;gap:20px;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.film .body{min-width:0;display:flex;flex-direction:column;gap:8px}
+.film .meta{color:var(--muted);font-size:13px;letter-spacing:.02em}
+.film .why{color:#d8d6e2}
+.film .why b{display:block;font-weight:600;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.film .acts{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+.film.sel{border-color:#6b5320;background:linear-gradient(0deg,rgba(233,180,76,.05),rgba(233,180,76,.05)),var(--surface)}
+.film.arrive{animation:arrive .6s ease-out both}
+@keyframes arrive{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (max-width:767px){
+  .film{grid-template-columns:92px 1fr;gap:14px;padding:14px}
+  .film .why,.film .acts,.film .note-edit{grid-column:1 / -1}
+  .film .body{display:contents}
+  .film .head{grid-column:2}
+}
+.skel{background:linear-gradient(90deg,var(--surface) 0%,var(--surface2) 50%,var(--surface) 100%);background-size:200% 100%;animation:shimmer 1.4s linear infinite;border-radius:6px}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.film.skeleton .skel.poster{aspect-ratio:2/3}
+.film.skeleton .skel.line{height:14px;margin-top:10px}
+
+/* discover */
+.hero{max-width:760px;margin:24px auto 0}
+.reqbox{position:relative}
+.reqbox textarea{min-height:120px;font-size:16px;padding:16px;border-radius:12px;background:var(--surface)}
+.thread{display:flex;flex-direction:column;gap:32px}
+.turn{display:flex;flex-direction:column;gap:16px}
+.ask{align-self:flex-end;max-width:min(640px,100%);background:var(--surface2);border:1px solid var(--line2);border-radius:14px 14px 4px 14px;padding:12px 16px}
+.ask .eyebrow{margin-bottom:4px}
+.picks{display:flex;flex-direction:column;gap:16px}
+.turn-foot{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.followup{position:sticky;bottom:16px;margin-top:32px;background:rgba(20,20,27,.96);border:1px solid var(--line2);border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.followup textarea{min-height:52px;border:0;background:transparent;padding:6px 8px}
+.followup textarea:focus{outline:none}
+.selbar{position:sticky;top:72px;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#2a2312;border:1px solid #6b5320;border-radius:12px;padding:10px 12px 10px 16px;margin-bottom:16px}
+@media (max-width:767px){.followup{bottom:76px}.selbar{top:60px}}
+
+/* lists */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:20px}
+.card{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;text-decoration:none;transition:border-color .15s}
+a.card:hover{border-color:#55556a}
+.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#cfcddb}
+.list{display:flex;flex-direction:column;gap:12px}
+.empty{text-align:center;padding:48px 16px;border:1px dashed var(--line2);border-radius:var(--r);color:var(--muted)}
+.pagehead{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:24px}
+
+/* collection editor + add */
+.frow{display:grid;grid-template-columns:84px 1fr;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.frow:first-child{border-top:0}
+.frow .body{min-width:0;display:flex;flex-direction:column;gap:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media (max-width:899px){.two{grid-template-columns:minmax(0,1fr)}}
+.side{position:sticky;top:84px}
+.radio{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line2);border-radius:8px;cursor:pointer}
+.radio input{accent-color:var(--accent);margin-top:4px}
+.radio.on{border-color:#6b5320;background:#1f1a0e}
+.confirm{margin-top:12px}
+
+/* auth */
+.auth{max-width:420px;margin:24px auto}
+.auth h1{margin-bottom:8px}
+
+/* recommend */
+.rec{display:grid;grid-template-columns:200px minmax(0,1fr);gap:32px;align-items:start}
+@media (max-width:767px){.rec{grid-template-columns:minmax(0,1fr)}.rec .poster{max-width:140px}}
+.preview{border:1px solid var(--line2);border-radius:8px;background:#f4f1ea;color:#222;padding:16px;font-size:14px}
+.preview .h{color:#666;font-size:12px}
+.preview a{color:#7a4f00}
+.preview blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #d8c9a3;color:#444}
+
+/* toast + proto */
+.toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:50;display:flex;flex-direction:column;gap:8px;width:min(92vw,420px);pointer-events:none}
+.toast{background:#22222c;border:1px solid var(--line2);border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:arrive .3s ease-out}
+@media (max-width:767px){.toasts{bottom:84px}}
+.proto{position:fixed;right:16px;bottom:16px;z-index:40;display:flex;gap:6px;align-items:flex-end;flex-direction:column-reverse}
+.proto .pills{display:flex;gap:6px}
+.pill{font:600 11px/1 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:7px 10px;border-radius:999px;border:1px dashed #8a5fb0;color:#d7a8ff;background:rgba(20,14,28,.92);cursor:pointer}
+.pill[aria-pressed=false]{opacity:.6}
+.proto-panel{width:min(300px,calc(100vw - 32px));background:#16121d;border:1px dashed #8a5fb0;border-radius:10px;padding:14px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.proto-panel>*+*{margin-top:10px}
+.proto-panel code{font-size:12px;color:#d7a8ff}
+@media (max-width:767px){
+  .proto{top:10px;bottom:auto;right:84px;flex-direction:column;align-items:flex-end}
+  .dcard{grid-template-columns:minmax(0,1fr)!important}
+  .proto .pill{padding:7px 8px}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="hdr-in" id="hdr"></div></header>
+<main id="app" tabindex="-1"></main>
+<nav class="bottomnav" id="bottomnav" aria-label="Main"></nav>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<div class="proto" id="proto">
+  <div class="pills">
+    <button class="pill" id="badgeToggle" aria-pressed="true" title="Show or hide the illustrative badges">Badges</button>
+    <button class="pill" id="protoToggle" aria-expanded="false">Prototype</button>
+  </div>
+  <div class="proto-panel" id="protoPanel" hidden>
+    <p><strong>Prototype controls</strong> <span class="badge-ill">illustrative</span></p>
+    <label class="check"><input type="checkbox" data-sim="discoverFail"> Next discovery fails</label>
+    <label class="check"><input type="checkbox" data-sim="sendFail"> Next email send fails</label>
+    <p><a href="#collections/c-tomasz-draft">Open another member's private collection</a> (R8: not found)</p>
+    <p class="muted">Seeded logins, password <code>telescope1</code>:<br><code>demo@example.com</code> · <code>ines@example.com</code> · <code>tomasz@example.com</code></p>
+    <p class="faint">Everything is in memory. Reload resets to the seed.</p>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- catalogue (real records from data/catalogue/films.json; images not loaded) ---------- */
+const FILMS = {
+  Q2298257:{t:"Vagabond",y:1985,d:["Agnès Varda"],c:["France"]},
+  Q381528:{t:"Wanda",y:1970,d:["Barbara Loden"],c:["United States"]},
+  Q14243960:{t:"Ship of Theseus",y:2012,d:["Anand Gandhi"],c:["India"]},
+  Q737109:{t:"Two-Lane Blacktop",y:1971,d:["Monte Hellman"],c:["United States"]},
+  Q19824642:{t:"Embrace of the Serpent",y:2015,d:["Ciro Guerra"],c:["Mexico","Colombia","Argentina","Venezuela"]},
+  Q697770:{t:"Eternity and a Day",y:1998,d:["Thodoros Angelopoulos"],c:["Greece","Italy","France","Germany"]},
+  Q797679:{t:"Babette's Feast",y:1987,d:["Gabriel Axel"],c:["Denmark","France"]},
+  Q15087230:{t:"Ida",y:2013,d:["Paweł Pawlikowski"],c:["Poland","United Kingdom","Denmark","France"]},
+  Q2943636:{t:"Morvern Callar",y:2002,d:["Lynne Ramsay"],c:["United Kingdom"]},
+  Q1803756:{t:"Landscape in the Mist",y:1988,d:["Thodoros Angelopoulos"],c:["Greece","Italy","France"]},
+  Q1336326:{t:"The Turin Horse",y:2011,d:["Béla Tarr","Ágnes Hranitzky"],c:["Hungary","United States","Switzerland","France","Germany"]},
+  Q1907380:{t:"Rosetta",y:1999,d:["Jean-Pierre Dardenne","Luc Dardenne"],c:["Belgium","France"]},
+  Q2290517:{t:"The Spirit of the Beehive",y:1973,d:["Víctor Erice"],c:["Spain"]},
+  Q150881:{t:"Cría Cuervos",y:1976,d:["Carlos Saura"],c:["Spain"]},
+  Q2308266:{t:"Where is the Friend's Home?",y:1987,d:["Abbas Kiarostami"],c:["Iran"]},
+  Q1500326:{t:"Kes",y:1969,d:["Ken Loach"],c:["United Kingdom"]},
+  Q509169:{t:"Werckmeister Harmonies",y:2000,d:["Béla Tarr","Ágnes Hranitzky"],c:["Hungary","France","Germany"]},
+  Q1371155:{t:"Still Life",y:2006,d:["Jia Zhangke"],c:["People's Republic of China","Hong Kong"]},
+  Q425719:{t:"Floating Weeds",y:1959,d:["Yasujirō Ozu"],c:["Japan"]},
+  Q2018403:{t:"Old Joy",y:2006,d:["Kelly Reichardt"],c:["United States"]},
+  Q1199628:{t:"Cléo from 5 to 7",y:1962,d:["Agnès Varda"],c:["Italy","France"]},
+  Q3211102:{t:"Black Girl",y:1966,d:["Ousmane Sembène"],c:["France","Senegal"]},
+  Q1811058:{t:"Wendy and Lucy",y:2008,d:["Kelly Reichardt"],c:["United States"]},
+  Q1342653:{t:"Walkabout",y:1971,d:["Nicolas Roeg"],c:["United Kingdom","Australia"]},
+  Q20422190:{t:"Theeb",y:2014,d:["Naji Abu Nowar"],c:["United Kingdom","Jordan","United Arab Emirates","Qatar"]},
+  Q16653473:{t:"Timbuktu",y:2014,d:["Abderrahmane Sissako"],c:["France","Mauritania"]},
+  Q1207936:{t:"The Woman in the Dunes",y:1964,d:["Hiroshi Teshigahara"],c:["Japan"]}
+};
+
+const DEMO_REQ = "Films about people who abandon conventional lives to pursue something meaningful. Philosophical rather than motivational, preferably lesser-known films.";
+const DEMO_REFINE = "Something more introspective, less adventurous, and preferably European.";
+
+/* Scripted picks per turn (the real engine streams them from Claude, checked against the catalogue). */
+const SCRIPT = [
+  [
+    {id:"Q2298257",why:"Mona has walked away from home, work and every obligation, and Varda refuses to turn that choice into either a lesson or a triumph. The film is pieced together from the impressions of the people she passes, so what her freedom means stays an open question: philosophical, never motivational. It is far less seen than its reputation deserves."},
+    {id:"Q381528",why:"Wanda leaves her marriage behind not with a plan but with a kind of exhausted drift, which makes this a quieter, stranger answer to your request: abandonment without a destination. Loden's grainy, patient film asks what a life is worth when it has nowhere to go, and never pretends to know. It was nearly forgotten for decades."},
+    {id:"Q14243960",why:"A photographer, a monk and a stockbroker are each forced to reconsider what they are living for, and the film turns their crises into questions about identity, justice and meaning. Its tone is essayistic and calm rather than uplifting. It remains little known outside India."},
+    {id:"Q737109",why:"Two drifters have stripped their lives down to the road and the next race; they barely have names. Hellman's existential road film treats that freedom as both pure and empty, with almost no dialogue to explain it, so the meaning is yours to work out. A cult film rather than a popular one."},
+    {id:"Q19824642",why:"Two scientists, decades apart, leave the certainties of European life for the Amazon in search of a sacred plant, guided by a shaman who has outlived his people. The journey becomes a meditation on knowledge, memory and what is lost in the pursuit of meaning. Shot in black and white, it is more contemplative than its premise suggests."}
+  ],
+  [
+    {id:"Q697770",why:"An ageing poet spends what may be his last day in Thessaloniki revisiting the choices that kept him from the people he loved. Angelopoulos's long, drifting takes make it inward rather than eventful, and the question of what a life was for sits at its centre. Despite its Palme d'Or it is rarely watched today."},
+    {id:"Q797679",why:"Two sisters in a remote Danish village gave up love and ambition for their father's austere faith, and a French refugee enters their household with a past of her own. It is a still, introspective film about renunciation, vocation and what we give to others, closer to a parable than an adventure."},
+    {id:"Q15087230",why:"A young novice about to take her vows leaves the convent for the first time and must decide which life is truly hers. Pawlikowski frames every choice in stark, motionless black-and-white images, making it a quiet inquiry rather than a journey. It turns your theme around: here the conventional life may be the worldly one."},
+    {id:"Q2943636",why:"After a sudden loss, a young woman in a Scottish port town walks away from her job and everything expected of her, following impulse rather than any plan. Ramsay keeps the camera close to her silences, so the film feels like an interior state more than a story. One of the least-seen European films in the catalogue."}
+  ],
+  [
+    {id:"Q1803756",why:"Two children set out across Greece to find a father they have never met, and the journey becomes a slow passage through a grey, half-dreamed country. It keeps the inward, European thread of this conversation, told in patient, almost wordless images."},
+    {id:"Q1907380",why:"A teenager fights for a job and an ordinary life, the very conventions the earlier films walk away from, and that counterpoint sharpens the theme. The Dardennes' handheld camera never leaves her, so the film plays as pure interiority."},
+    {id:"Q1336326",why:"A farmer and his daughter repeat the same routines in a windswept house, day after day, and the film asks what remains when every pursuit has been stripped away. It is the most austere answer in the catalogue to the questions this conversation keeps circling."}
+  ]
+];
+
+/* ---------- in-memory state ---------- */
+const DAY = 864e5, NOW = Date.now();
+const S = {
+  users:[
+    {id:"u-demo",email:"demo@example.com",password:"telescope1",name:"Jordan Ellery"},
+    {id:"u-ines",email:"ines@example.com",password:"telescope1",name:"Inês Varela"},
+    {id:"u-tomasz",email:"tomasz@example.com",password:"telescope1",name:"Tomasz Brenner"}
+  ],
+  session:null, convs:[], selected:{}, sim:{discoverFail:false,sendFail:false}, seq:1,
+  cols:[
+    {id:"c-children",owner:"u-ines",title:"Children who see too much",intro:"Films told at a child's eye level, where adult history leaks in at the edges. None of them explain themselves; all of them trust you to look.",isPublic:true,publishedAt:NOW-9*DAY,createdAt:NOW-12*DAY,films:[
+      {id:"Q2290517",note:"Ana's fascination with the monster from a travelling film screening becomes her way into everything her family won't say. Watch the light through the honeycomb windows."},
+      {id:"Q150881",note:"Saura's companion piece to Erice: another girl, another silent house, and a pop song you will hum for a week."},
+      {id:"Q2308266",note:"A boy crosses villages to return a classmate's notebook. Kiarostami makes a small errand feel like a moral odyssey."},
+      {id:"Q1500326",note:"A Yorkshire boy and a kestrel. Loach at his most tender, and the school scenes are as funny as they are bleak."}]},
+    {id:"c-slow",owner:"u-tomasz",title:"Slow time, long takes",intro:"For evenings when you want a film to change your pulse. Patience is the price of entry; each of these pays it back.",isPublic:true,publishedAt:NOW-24*DAY,createdAt:NOW-30*DAY,films:[
+      {id:"Q1336326",note:"Wind, potatoes, a well. Tarr turns repetition into something close to prayer."},
+      {id:"Q509169",note:"The opening scene in the tavern is one of the great single takes. Let it wash over you."},
+      {id:"Q1371155",note:"Two people search for lost spouses in a town being drowned by the Three Gorges Dam. Jia films demolition like weather."},
+      {id:"Q425719",note:"Ozu in colour: a travelling troupe, a summer town, and his gentlest compositions."},
+      {id:"Q2018403",note:"Two old friends, one weekend hike in Oregon, and everything unsaid between them."}]},
+    {id:"c-women",owner:"u-ines",title:"Women walking out of the frame",intro:"Portraits of women who refuse the roles written for them, or who are simply worn out by them. Four directors, four very different kinds of defiance.",isPublic:true,publishedAt:NOW-45*DAY,createdAt:NOW-50*DAY,films:[
+      {id:"Q1199628",note:"Ninety minutes across Paris in close to real time, while a singer waits for news. Varda watches her learn to look back at the world."},
+      {id:"Q381528",note:"Barbara Loden wrote, directed and starred. Raw, unvarnished and unlike anything else from 1970."},
+      {id:"Q3211102",note:"Sembène's first feature: a young Senegalese woman brought to work in France, filmed with fierce economy."},
+      {id:"Q1811058",note:"A woman on the edge of having nothing, with only her dog. Small stakes that feel enormous."}]},
+    {id:"c-tomasz-draft",owner:"u-tomasz",title:"Desert notebooks (draft)",intro:"Not ready yet.",isPublic:false,publishedAt:null,createdAt:NOW-3*DAY,films:[
+      {id:"Q1342653",note:""},{id:"Q20422190",note:""},{id:"Q16653473",note:""},{id:"Q1207936",note:""}]}
+  ]
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = p => p + "-" + (S.seq++).toString(36) + Math.random().toString(36).slice(2,6);
+const fmtDate = ts => new Date(ts).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+const me = () => S.session;
+const userName = id => (S.users.find(u => u.id === id) || {}).name || "Unknown member";
+const ILL = '<span class="badge-ill">illustrative</span>';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function countries(c){ return c.length > 2 ? c.slice(0,2).join(", ") + " +" + (c.length-2) : c.join(", "); }
+function meta(f){ return `${f.y} · ${f.d.join(", ")} · ${countries(f.c)}`; }
+function hash(s){ let h = 2166136261; for (const ch of s){ h ^= ch.charCodeAt(0); h = Math.imul(h,16777619); } return h >>> 0; }
+
+function titleCard(id, mini){
+  const f = FILMS[id]; const h = hash(id);
+  const h1 = h % 360, h2 = (h1 + 25 + (h >> 9) % 70) % 360, v = (h >> 4) % 3;
+  return `<div class="tc v${v}${mini ? " mini" : ""}" style="--h1:${h1};--h2:${h2}" role="img" aria-label="${esc(f.t)} (${f.y}) title card">
+    <div class="tc-in"><div class="tc-top">${f.y}</div><div><div class="tc-title">${esc(f.t)}</div>${v===2?"":'<div class="tc-rule"></div>'}<div class="tc-meta">${esc(f.d.join(", "))}<br>${esc(countries(f.c))}</div></div></div></div>`;
+}
+function strip(ids){ return `<div class="strip">${ids.slice(0,5).map(id => titleCard(id,true)).join("")}</div>`; }
+
+function filmCard(id, o = {}){
+  const f = FILMS[id];
+  const text = o.why != null ? `<p class="why"><b>Why it fits</b>${esc(o.why)}</p>`
+             : o.note != null ? `<p class="why"><b>Curator's note</b>${o.note ? esc(o.note) : '<span class="faint">No note.</span>'}</p>` : "";
+  return `<article class="film${o.checked ? " sel" : ""}${o.arrive ? " arrive" : ""}">
+    <div class="poster">${titleCard(id)}</div>
+    <div class="body">
+      <div class="head stack-sm"><h3>${esc(f.t)}</h3><p class="meta">${esc(meta(f))}</p></div>
+      ${text}
+      <div class="acts">
+        ${o.select ? `<label class="check"><input type="checkbox" data-pick="${id}" data-conv="${o.select}"${o.checked ? " checked" : ""}> Select</label>` : ""}
+        <a class="btn ghost sm" href="#recommend/film/${id}">Recommend</a>
+      </div>
+    </div></article>`;
+}
+function skeletonCard(){
+  return `<div class="film skeleton" aria-hidden="true"><div class="skel poster"></div><div class="head"><div class="skel line" style="width:60%;height:20px;margin-top:0"></div><div class="skel line" style="width:40%"></div><div class="skel line"></div><div class="skel line" style="width:85%"></div></div></div>`;
+}
+
+function toast(msg){
+  const t = document.createElement("div"); t.className = "toast"; t.innerHTML = msg;
+  $("#toasts").appendChild(t); setTimeout(() => t.remove(), 3400);
+}
+function setErr(form, name, msg){
+  const el = form.querySelector(`[data-err="${name}"]`); if (el) el.textContent = msg || "";
+  const inp = form.elements[name]; if (inp && inp.setAttribute) inp.setAttribute("aria-invalid", msg ? "true" : "false");
+}
+function clearErrs(form){ form.querySelectorAll("[data-err]").forEach(e => e.textContent = ""); form.querySelectorAll("[aria-invalid]").forEach(e => e.setAttribute("aria-invalid","false")); }
+function field(label, name, type, opts = {}){
+  const id = "f-" + name;
+  const input = type === "textarea"
+    ? `<textarea id="${id}" name="${name}" ${opts.rows ? `rows="${opts.rows}"` : ""} placeholder="${esc(opts.ph || "")}">${esc(opts.value || "")}</textarea>`
+    : `<input id="${id}" name="${name}" type="${type}" value="${esc(opts.value || "")}" placeholder="${esc(opts.ph || "")}" ${opts.ac ? `autocomplete="${opts.ac}"` : ""}>`;
+  return `<div class="field"><label class="lbl" for="${id}">${label}</label>${input}${opts.hint ? `<p class="small faint" style="margin-top:6px">${opts.hint}</p>` : ""}<p class="err" data-err="${name}"></p></div>`;
+}
+
+/* ---------- router ---------- */
+let lastRaw = null;
+function parseHash(){
+  const raw = location.hash.slice(1) || "discover";
+  const i = raw.indexOf("?");
+  const path = i < 0 ? raw : raw.slice(0, i), qs = i < 0 ? "" : raw.slice(i + 1);
+  return { raw, parts: path.split("/").filter(Boolean).map(decodeURIComponent), q: new URLSearchParams(qs) };
+}
+function safeNext(n){ return n && n.startsWith("#") && !/^#sign-/.test(n) ? n : "#discover"; }
+
+function render(){
+  const r = parseHash(); const top = r.parts[0];
+  if (top === "sign-out"){ S.session = null; location.replace("#sign-in"); return; }
+  const isPublic = top === "sign-in" || top === "sign-up";
+  if (!me() && !isPublic){ location.replace("#sign-in?next=" + encodeURIComponent("#" + r.raw)); return; }
+  if (me() && isPublic){ location.replace(safeNext(r.q.get("next"))); return; }
+  renderChrome(top);
+  let html;
+  switch (top){
+    case "sign-in": html = viewSignIn(r.q); break;
+    case "sign-up": html = viewSignUp(r.q); break;
+    case "discover": html = viewDiscover(r.parts[1]); break;
+    case "discoveries": html = r.parts.length === 1 ? viewDiscoveries() : viewNotFound(); break;
+    case "collections":
+      html = r.parts.length === 1 ? viewCollections() : r.parts[1] === "add" ? viewAdd(r.q) : viewEditor(r.parts[1]); break;
+    case "explore": html = r.parts[1] ? viewExploreOne(r.parts[1]) : viewExplore(); break;
+    case "recommend": html = viewRecommend(r.parts[1], r.parts[2]); break;
+    default: html = viewNotFound();
+  }
+  if (html == null) return; // view redirected
+  $("#app").innerHTML = html;
+  afterRender(r);
+  if (r.raw !== lastRaw){ window.scrollTo(0,0); lastRaw = r.raw; }
+  document.title = "TeleScope — " + (document.querySelector("#app h1")?.textContent || "prototype");
+}
+window.addEventListener("hashchange", render);
+
+const ICONS = {
+  discover:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 7.5v7M7.5 11h7"/></svg>',
+  discoveries:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+  collections:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a1 1 0 0 1 1 1v11"/></svg>',
+  explore:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>'
+};
+const NAV = [["discover","Discover"],["discoveries","Discoveries"],["collections","Collections"],["explore","Explore"]];
+function renderChrome(top){
+  const u = me();
+  const links = cls => NAV.map(([k,l]) => `<a href="#${k}" ${top === k ? 'aria-current="page"' : ""}>${cls ? ICONS[k] : ""}<span>${l}</span></a>`).join("");
+  $("#hdr").innerHTML = `<a class="brand" href="#discover"><i></i>TeleScope</a>` +
+    (u ? `<nav class="topnav" aria-label="Main">${links(false)}</nav><div class="who"><span class="name">${esc(u.name)}</span><a href="#sign-out">Sign out</a></div>` : "");
+  $("#bottomnav").innerHTML = u ? links(true) : "";
+}
+
+/* ---------- views: auth ---------- */
+function viewSignIn(q){
+  const next = q.get("next") || "";
+  const n = next ? "?next=" + encodeURIComponent(next) : "";
+  return `<section class="auth stack">
+    <div><h1>Sign in</h1><p class="muted">TeleScope is for members. ${next && next !== "#discover" ? "Sign in and we'll take you straight to the page you asked for." : "Film experience beyond the obvious."}</p></div>
+    <form class="panel" data-form="sign-in" data-next="${esc(next)}" novalidate>
+      ${field("Email","email","email",{ac:"email"})}
+      ${field("Password","password","password",{ac:"current-password"})}
+      <p class="err" data-err="form" style="margin-top:12px"></p>
+      <div class="row" style="margin-top:20px"><button class="btn primary" type="submit">Sign in</button></div>
+    </form>
+    <p class="muted">New here? <a href="#sign-up${n}">Create an account</a></p>
+    <p class="small faint">Prototype login: demo@example.com / telescope1 ${ILL}</p>
+  </section>`;
+}
+function viewSignUp(q){
+  const next = q.get("next") || "";
+  const n = next ? "?next=" + encodeURIComponent(next) : "";
+  return `<section class="auth stack">
+    <div><h1>Create your account</h1><p class="muted">Ask for films the way you'd describe them to a friend. No confirmation email: you're in straight away.</p></div>
+    <form class="panel" data-form="sign-up" data-next="${esc(next)}" novalidate>
+      ${field("Display name","name","text",{ac:"nickname",hint:"Shown as the curator on collections you publish."})}
+      ${field("Email","email","email",{ac:"email"})}
+      ${field("Password","password","password",{ac:"new-password",hint:"At least 8 characters."})}
+      <div class="row" style="margin-top:20px"><button class="btn primary" type="submit">Create account</button></div>
+    </form>
+    <p class="muted">Already a member? <a href="#sign-in${n}">Sign in</a></p>
+  </section>`;
+}
+
+/* ---------- views: discover ---------- */
+function myConv(id){ return S.convs.find(c => c.id === id && c.owner === me().id); }
+function viewDiscover(convId){
+  if (!convId){
+    return `<section class="hero stack-lg">
+      <div class="stack-sm"><p class="eyebrow">Discover</p><h1>Describe the film you can't quite name.</h1>
+      <p class="muted">An atmosphere, a theme, a way of telling a story. TeleScope searches its 100-film catalogue, favours hidden gems, and explains every pick.</p></div>
+      <form data-form="discover-new" class="stack" novalidate>
+        <div class="reqbox"><label class="sr" for="f-request">Your request</label>
+          <textarea id="f-request" name="request" placeholder="e.g. Quiet films about strangers who change each other's lives, nothing too sentimental"></textarea>
+          <p class="err" data-err="request"></p></div>
+        <div class="spread"><button type="button" class="chip" data-action="fill" data-text="${esc(DEMO_REQ)}" data-target="request">Use the demo request ${ILL}</button>
+          <button class="btn primary" type="submit">Discover</button></div>
+      </form>
+    </section>`;
+  }
+  const c = myConv(convId);
+  if (!c) return viewNotFound();
+  const nextChip = c.turns.length === 1 ? `<button type="button" class="chip" data-action="fill" data-text="${esc(DEMO_REFINE)}" data-target="followup">Use the demo refinement ${ILL}</button>` : "";
+  return `<section style="max-width:820px;margin:0 auto">
+    <div class="pagehead"><div class="stack-sm"><p class="eyebrow">Discovery · ${fmtDate(c.createdAt)}</p><h1 style="font-size:clamp(22px,3vw,30px)">${esc(trunc(c.turns[0].request, 70))}</h1>
+      <p class="small faint">Saved automatically to <a href="#discoveries">Discoveries</a>.</p></div>
+      <a class="btn ghost sm" href="#discover">New discovery</a></div>
+    <div class="selbar" id="selbar" hidden></div>
+    <div class="thread" id="thread"></div>
+    <form class="followup" data-form="discover-follow" data-conv="${c.id}" novalidate>
+      <label class="sr" for="f-followup">Refine or follow up</label>
+      <textarea id="f-followup" name="followup" placeholder="Refine: more of this, less of that…"></textarea>
+      <p class="err" data-err="followup" style="padding:0 8px"></p>
+      <div class="spread" style="padding:4px 4px 0 8px"><div>${nextChip}</div><button class="btn primary sm" type="submit" id="followBtn">Send</button></div>
+    </form>
+  </section>`;
+}
+function trunc(s, n){ return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; }
+
+function renderThread(c){
+  const el = $("#thread"); if (!el) return;
+  const sel = S.selected[c.id] || new Set();
+  el.innerHTML = c.turns.map((t, i) => {
+    const cards = t.picks.map(p => filmCard(p.id, {why:p.why, select:c.id, checked:sel.has(p.id), arrive: Date.now() - p.at < 700})).join("");
+    let foot = "";
+    if (t.status === "loading") foot = `<div class="turn-foot"><span class="dot"></span> Reading your request and searching 100 films…</div>${skeletonCard()}`;
+    else if (t.status === "streaming") foot = `<div class="turn-foot"><span class="dot"></span> Finding more…</div>${skeletonCard()}`;
+    else if (t.status === "error") foot = `<div class="alert error" role="alert"><strong>The discovery stopped.</strong> TeleScope couldn't finish this answer. Your request is saved; try again.
+        <div class="row" style="margin-top:10px"><button class="btn sm" data-action="retry" data-conv="${c.id}" data-turn="${i}">Try again</button></div></div>`;
+    else if (t.status === "done") foot = t.picks.length
+        ? `<div class="turn-foot">${t.picks.length} films from the catalogue${i > 0 ? " · none repeated from earlier in this discovery" : ""}</div>`
+        : `<div class="alert info">This prototype only scripts two follow-ups. ${ILL}</div>`;
+    return `<div class="turn"><div class="ask"><p class="eyebrow">${i === 0 ? "You asked" : "You refined"}</p><p class="wrap">${esc(t.request)}</p></div>
+      <div class="picks">${cards}${foot}</div></div>`;
+  }).join("");
+  const busy = c.turns.some(t => t.status === "loading" || t.status === "streaming");
+  const btn = $("#followBtn"); if (btn){ btn.disabled = busy; btn.textContent = busy ? "Wait…" : "Send"; }
+  renderSelbar(c);
+}
+function renderSelbar(c){
+  const bar = $("#selbar"); if (!bar) return;
+  const sel = [...(S.selected[c.id] || [])];
+  bar.hidden = !sel.length;
+  bar.innerHTML = sel.length ? `<span><strong>${sel.length}</strong> film${sel.length > 1 ? "s" : ""} selected</span>
+    <span class="row"><button class="btn ghost sm" data-action="clear-sel" data-conv="${c.id}">Clear</button>
+    <a class="btn primary sm" href="#collections/add?films=${sel.join(",")}&conv=${c.id}">Add to collection</a></span>` : "";
+}
+
+function startTurn(c, text){
+  const t = {request:text, picks:[], status:"loading", at:Date.now()};
+  c.turns.push(t); c.updatedAt = Date.now();
+  const idx = c.turns.filter(x => x.status !== "error" || x === t).length - 1;
+  const refresh = () => { const r = parseHash(); if (r.parts[0] === "discover" && r.parts[1] === c.id) renderThread(c); };
+  if (S.sim.discoverFail){
+    S.sim.discoverFail = false; syncProto();
+    setTimeout(() => { t.status = "error"; refresh(); }, 1800);
+    return;
+  }
+  const shown = new Set(c.turns.flatMap(x => x.picks.map(p => p.id)));
+  const picks = (SCRIPT[idx] || []).filter(p => !shown.has(p.id));
+  if (!picks.length){ setTimeout(() => { t.status = "done"; refresh(); }, 900); return; }
+  picks.forEach((p, k) => setTimeout(() => {
+    t.picks.push({id:p.id, why:p.why, at:Date.now()}); t.status = "streaming"; c.updatedAt = Date.now(); refresh();
+  }, 1300 + k * 1000));
+  setTimeout(() => { t.status = "done"; refresh(); }, 1300 + picks.length * 1000 + 300);
+}
+
+function viewDiscoveries(){
+  const list = S.convs.filter(c => c.owner === me().id).sort((a,b) => b.createdAt - a.createdAt);
+  return `<section><div class="pagehead"><div class="stack-sm"><p class="eyebrow">Discoveries</p><h1>Your conversations</h1><p class="muted">Every discovery is saved. Reopen one to see its films or carry on.</p></div>
+    <a class="btn primary" href="#discover">New discovery</a></div>
+    ${list.length ? `<div class="list">${list.map(c => {
+      const ids = c.turns.flatMap(t => t.picks.map(p => p.id));
+      return `<a class="card dcard" href="#discover/${c.id}" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:16px;align-items:center">
+        <div class="stack-sm" style="min-width:0"><p class="eyebrow">${fmtDate(c.createdAt)} · ${c.turns.length} request${c.turns.length > 1 ? "s" : ""} · ${ids.length} films</p>
+        <h3 class="wrap">${esc(trunc(c.turns[0].request, 110))}</h3>
+        ${c.turns.length > 1 ? `<p class="small muted wrap">Latest: ${esc(trunc(c.turns[c.turns.length-1].request, 90))}</p>` : ""}</div>
+        ${ids.length ? strip(ids) : '<span class="small faint">No films yet</span>'}</a>`;
+    }).join("")}</div>`
+    : `<div class="empty stack"><p>No discoveries yet. Your conversations appear here as soon as you ask.</p><p><a class="btn primary" href="#discover">Start a discovery</a></p></div>`}
+  </section>`;
+}
+
+/* ---------- views: collections ---------- */
+function mine(){ return S.cols.filter(c => c.owner === me().id); }
+function statusChip(c){ return c.isPublic ? `<span class="status pub">● Published</span>` : `<span class="status">Private</span>`; }
+function viewCollections(){
+  const list = mine().sort((a,b) => b.createdAt - a.createdAt);
+  return `<section><div class="pagehead"><div class="stack-sm"><p class="eyebrow">Collections</p><h1>Your collections</h1><p class="muted">Private until you publish them to Explore.</p></div></div>
+    ${list.length ? `<div class="grid">${list.map(c => `<a class="card" href="#collections/${c.id}">${c.films.length ? strip(c.films.map(f => f.id)) : ""}
+      <div class="spread"><h3 class="wrap" style="min-width:0">${esc(c.title)}</h3>${statusChip(c)}</div>
+      ${c.intro ? `<p class="clamp small">${esc(c.intro)}</p>` : ""}<p class="small muted">${c.films.length} film${c.films.length === 1 ? "" : "s"}</p></a>`).join("")}</div>`
+    : `<div class="empty stack"><p>No collections yet. Select films in a discovery and choose “Add to collection”.</p><p><a class="btn primary" href="#discover">Discover films</a></p></div>`}
+  </section>`;
+}
+
+function viewAdd(q){
+  const ids = (q.get("films") || "").split(",").filter(id => FILMS[id]);
+  const conv = S.convs.find(c => c.id === q.get("conv") && c.owner === me().id);
+  if (!ids.length) return `<section class="empty stack"><h1>No films selected</h1><p>Pick films in a discovery first, then choose “Add to collection”.</p><p><a class="btn primary" href="#discoveries">Your discoveries</a></p></section>`;
+  const whyOf = id => { const p = conv && conv.turns.flatMap(t => t.picks).find(p => p.id === id); return p ? p.why : ""; };
+  const existing = mine();
+  return `<section><div class="pagehead"><div class="stack-sm"><p class="eyebrow">Add to collection</p><h1>Save ${ids.length} film${ids.length > 1 ? "s" : ""}</h1>
+      <p class="muted">Each note starts from TeleScope's explanation. Make it yours.</p></div>
+      ${conv ? `<a class="btn ghost sm" href="#discover/${conv.id}">Back to discovery</a>` : ""}</div>
+    <form data-form="col-add" data-films="${ids.join(",")}" data-conv="${conv ? conv.id : ""}" novalidate class="two">
+      <div class="panel"><p class="eyebrow" style="margin-bottom:4px">Films and notes</p>
+        ${ids.map(id => `<div class="frow"><div>${titleCard(id)}</div><div class="body"><h3>${esc(FILMS[id].t)}</h3><p class="small muted">${esc(meta(FILMS[id]))}</p>
+          <label class="lbl" for="n-${id}" style="margin:4px 0 0">Your note</label><textarea id="n-${id}" name="note-${id}" rows="4">${esc(whyOf(id))}</textarea></div></div>`).join("")}
+      </div>
+      <div class="panel side stack">
+        <p class="eyebrow">Where to</p>
+        <label class="radio on" data-mode="new"><input type="radio" name="mode" value="new" checked><span><strong>New collection</strong><br><span class="small muted">Private until you publish it.</span></span></label>
+        <label class="radio" data-mode="existing"><input type="radio" name="mode" value="existing" ${existing.length ? "" : "disabled"}><span><strong>Existing collection</strong><br><span class="small muted">${existing.length ? `${existing.length} of yours` : "You have none yet."}</span></span></label>
+        <div id="mode-new">${field("Title","title","text",{ph:"e.g. Leaving everything behind"})}${field("Introduction","intro","textarea",{rows:3,ph:"What ties these films together? (optional)"})}</div>
+        <div id="mode-existing" hidden><div class="field"><label class="lbl" for="f-col">Collection</label>
+          <select id="f-col" name="col">${existing.map(c => `<option value="${c.id}">${esc(c.title)}${c.isPublic ? " (published)" : ""}</option>`).join("")}</select></div></div>
+        <p class="err" data-err="form"></p>
+        <button class="btn primary" type="submit" style="width:100%">Save to collection</button>
+      </div>
+    </form></section>`;
+}
+
+function viewEditor(id){
+  const c = S.cols.find(x => x.id === id);
+  if (!c) return viewNotFound();
+  if (c.owner !== me().id){
+    if (c.isPublic){ location.replace("#explore/" + c.id); return null; }
+    return viewNotFound(); // R8: a private collection of someone else does not exist for you
+  }
+  return `<section><div class="pagehead"><div class="stack-sm"><p class="eyebrow">Your collection · ${c.films.length} film${c.films.length === 1 ? "" : "s"}</p><h1 class="wrap">${esc(c.title)}</h1></div>
+      <a class="btn ghost sm" href="#collections">All collections</a></div>
+    <form data-form="col-save" data-col="${c.id}" novalidate class="two">
+      <div class="stack">
+        <div class="panel">${field("Title","title","text",{value:c.title})}${field("Introduction","intro","textarea",{rows:3,value:c.intro,ph:"What ties these films together?"})}</div>
+        <div class="panel"><p class="eyebrow" style="margin-bottom:4px">Films and notes</p>
+          ${c.films.length ? c.films.map(f => `<div class="frow"><div>${titleCard(f.id)}</div><div class="body">
+            <div class="spread"><div style="min-width:0"><h3>${esc(FILMS[f.id].t)}</h3><p class="small muted">${esc(meta(FILMS[f.id]))}</p></div>
+            <button type="button" class="btn ghost sm" data-action="remove-film" data-col="${c.id}" data-film="${f.id}">Remove</button></div>
+            <label class="lbl" for="n-${f.id}" style="margin:4px 0 0">Note</label><textarea id="n-${f.id}" name="note-${f.id}" rows="3">${esc(f.note)}</textarea></div></div>`).join("")
+          : `<p class="muted" style="padding:16px 0">No films left. Add some from a <a href="#discoveries">discovery</a>.</p>`}
+        </div>
+      </div>
+      <div class="panel side stack">
+        <div class="stack-sm">${statusChip(c)}
+          <p class="small muted">${c.isPublic ? `Published ${fmtDate(c.publishedAt)}. Members see it in Explore.` : "Only you can see this collection."}</p></div>
+        <button class="btn primary" type="submit" style="width:100%">Save changes</button>
+        <button type="button" class="btn" style="width:100%" data-action="toggle-publish" data-col="${c.id}">${c.isPublic ? "Unpublish" : "Publish to Explore"}</button>
+        ${c.isPublic ? `<div class="row"><a class="btn ghost sm" href="#explore/${c.id}">View in Explore</a><a class="btn ghost sm" href="#recommend/collection/${c.id}">Recommend</a></div>`
+                     : `<p class="small faint">Publish it to recommend it to a friend.</p>`}
+        <hr style="border:0;border-top:1px solid var(--line);width:100%">
+        <button type="button" class="btn danger sm" data-action="ask-delete">Delete collection</button>
+        <div class="confirm alert error" id="confirmDelete" hidden><p>Delete “${esc(c.title)}”? This can't be undone.</p>
+          <div class="row" style="margin-top:10px"><button type="button" class="btn danger sm" data-action="delete-col" data-col="${c.id}">Delete</button><button type="button" class="btn ghost sm" data-action="cancel-delete">Cancel</button></div></div>
+      </div>
+    </form></section>`;
+}
+
+/* ---------- views: explore ---------- */
+function viewExplore(){
+  const list = S.cols.filter(c => c.isPublic).sort((a,b) => b.publishedAt - a.publishedAt);
+  return `<section><div class="pagehead"><div class="stack-sm"><p class="eyebrow">Explore</p><h1>Collections from the community</h1><p class="muted">Curated by members, newest first.</p></div></div>
+    ${list.length ? `<div class="grid">${list.map(c => `<a class="card" href="#explore/${c.id}">${strip(c.films.map(f => f.id))}
+      <p class="eyebrow">${c.owner === me().id ? "Curated by you" : "Curated by " + esc(userName(c.owner))} · ${fmtDate(c.publishedAt)}</p>
+      <h3 class="wrap">${esc(c.title)}</h3><p class="clamp small">${esc(c.intro)}</p><p class="small muted">${c.films.length} film${c.films.length === 1 ? "" : "s"}</p></a>`).join("")}</div>`
+    : `<div class="empty">Nothing published yet.</div>`}</section>`;
+}
+function viewExploreOne(id){
+  const c = S.cols.find(x => x.id === id && x.isPublic);
+  if (!c) return viewNotFound();
+  const own = c.owner === me().id;
+  return `<section style="max-width:860px;margin:0 auto"><div class="stack" style="margin-bottom:28px">
+      <a class="small muted" href="#explore">← Explore</a>
+      <p class="eyebrow">Curated by ${own ? "you" : esc(userName(c.owner))} · published ${fmtDate(c.publishedAt)} · ${c.films.length} films</p>
+      <h1 class="wrap">${esc(c.title)}</h1>${c.intro ? `<p class="muted" style="font-size:17px;max-width:680px">${esc(c.intro)}</p>` : ""}
+      <div class="row"><a class="btn primary" href="#recommend/collection/${c.id}">Recommend this collection</a>${own ? `<a class="btn ghost" href="#collections/${c.id}">Edit</a>` : ""}</div></div>
+    <div class="picks">${c.films.map(f => filmCard(f.id, {note:f.note})).join("")}</div></section>`;
+}
+
+/* ---------- views: recommend ---------- */
+function viewRecommend(kind, id){
+  let head, poster, subject, link;
+  if (kind === "film" && FILMS[id]){
+    const f = FILMS[id];
+    poster = titleCard(id);
+    head = `<p class="eyebrow">Recommend a film</p><h1>${esc(f.t)}</h1><p class="muted">${esc(meta(f))}</p>`;
+    subject = f.t; link = "/recommend/film/" + id;
+  } else if (kind === "collection"){
+    const c = S.cols.find(x => x.id === id && x.isPublic);
+    if (!c) return viewNotFound();
+    poster = strip(c.films.map(f => f.id));
+    head = `<p class="eyebrow">Recommend a collection</p><h1 class="wrap">${esc(c.title)}</h1><p class="muted">Curated by ${esc(userName(c.owner))} · ${c.films.length} films</p>`;
+    subject = c.title; link = "/explore/" + id;
+  } else return viewNotFound();
+  return `<section style="max-width:900px;margin:0 auto"><div class="rec">
+    <div class="poster">${poster}</div>
+    <div class="stack">
+      <div class="stack-sm">${head}</div>
+      <div class="alert info small"><strong>Free email plan:</strong> for now TeleScope can only deliver to the address of the account that owns its email service. Sending to a friend's inbox needs a verified sending domain later.</div>
+      <form class="panel" data-form="recommend" data-kind="${kind}" data-id="${id}" data-subject="${esc(subject)}" data-link="${link}" novalidate id="recForm">
+        <div class="field"><label class="lbl" for="f-email">Friend's email</label><input id="f-email" name="email" type="email" autocomplete="email" placeholder="friend@example.com">
+          <p class="err" data-err="email"></p>
+          <button type="button" class="chip" style="margin-top:8px" data-action="use-mine">Use my address ${ILL}</button></div>
+        <div class="field"><label class="lbl" for="f-message">Message <span class="faint">(optional)</span></label><textarea id="f-message" name="message" rows="4" maxlength="500" placeholder="Why should they watch it?"></textarea>
+          <p class="small faint" style="margin-top:6px"><span id="msgCount">0</span>/500</p></div>
+        <div id="recStatus" style="margin-top:12px"></div>
+        <div class="row" style="margin-top:16px"><button class="btn primary" type="submit" id="recBtn">Send recommendation</button></div>
+      </form>
+      <div id="recDone" hidden></div>
+    </div></div></section>`;
+}
+
+function viewNotFound(){
+  return `<section class="empty stack" style="max-width:560px;margin:40px auto"><p class="eyebrow">404</p><h1>Not found</h1>
+    <p>This page doesn't exist, or it isn't shared with you.</p><p class="row" style="justify-content:center"><a class="btn primary" href="#explore">Explore collections</a><a class="btn ghost" href="#discover">Discover</a></p></section>`;
+}
+
+/* ---------- after render ---------- */
+function afterRender(r){
+  if (r.parts[0] === "discover" && r.parts[1]){ const c = myConv(r.parts[1]); if (c) renderThread(c); }
+  const first = document.querySelector("#app form input:not([type=hidden]):not([type=checkbox]):not([type=radio]), #f-request");
+  if (first && (r.parts[0] === "sign-in" || r.parts[0] === "sign-up" || (r.parts[0] === "discover" && !r.parts[1]))) first.focus();
+}
+
+/* ---------- forms ---------- */
+const FORMS = {
+  "sign-in"(f){
+    clearErrs(f);
+    const email = f.email.value.trim().toLowerCase(), pw = f.password.value;
+    let ok = true;
+    if (!EMAIL_RE.test(email)){ setErr(f,"email","Enter a valid email address."); ok = false; }
+    if (!pw){ setErr(f,"password","Enter your password."); ok = false; }
+    if (!ok) return;
+    const u = S.users.find(x => x.email === email && x.password === pw);
+    if (!u){ setErr(f,"form","That email and password don't match an account."); return; }
+    S.session = u; toast(`Welcome back, ${esc(u.name)}.`);
+    location.hash = safeNext(f.dataset.next);
+  },
+  "sign-up"(f){
+    clearErrs(f);
+    const name = f.name.value.trim(), email = f.email.value.trim().toLowerCase(), pw = f.password.value;
+    let ok = true;
+    if (!name) { setErr(f,"name","Enter a display name."); ok = false; }
+    else if (name.length > 40){ setErr(f,"name","Keep it to 40 characters."); ok = false; }
+    if (!EMAIL_RE.test(email)){ setErr(f,"email","Enter a valid email address, like name@example.com."); ok = false; }
+    else if (S.users.some(u => u.email === email)){ setErr(f,"email","An account with this email already exists. Sign in instead."); ok = false; }
+    if (pw.length < 8){ setErr(f,"password","Use at least 8 characters."); ok = false; }
+    if (!ok) return;
+    const u = {id:uid("u"), email, password:pw, name};
+    S.users.push(u); S.session = u; toast(`Welcome to TeleScope, ${esc(name)}.`);
+    location.hash = safeNext(f.dataset.next);
+  },
+  "discover-new"(f){
+    clearErrs(f);
+    const text = f.request.value.trim();
+    if (!text) return setErr(f,"request","Describe what you're looking for.");
+    if (text.length > 1000) return setErr(f,"request","Keep it under 1,000 characters.");
+    const c = {id:uid("d"), owner:me().id, createdAt:Date.now(), updatedAt:Date.now(), turns:[]};
+    S.convs.push(c); startTurn(c, text);
+    location.hash = "#discover/" + c.id;
+  },
+  "discover-follow"(f){
+    clearErrs(f);
+    const c = myConv(f.dataset.conv); const text = f.followup.value.trim();
+    if (!text) return setErr(f,"followup","Write how to refine the picks.");
+    if (text.length > 1000) return setErr(f,"followup","Keep it under 1,000 characters.");
+    startTurn(c, text);
+    render(); // re-renders the thread and drops the "demo refinement" chip
+    const all = document.querySelectorAll(".turn"); all[all.length-1]?.scrollIntoView({behavior:"smooth", block:"start"});
+  },
+  "col-add"(f){
+    clearErrs(f);
+    const ids = f.dataset.films.split(","); const mode = f.mode.value;
+    let col;
+    if (mode === "new"){
+      const title = f.title.value.trim();
+      if (!title) return setErr(f,"title","Give the collection a title.");
+      if (title.length > 80) return setErr(f,"title","Keep the title under 80 characters.");
+      col = {id:uid("c"), owner:me().id, title, intro:f.intro.value.trim(), isPublic:false, publishedAt:null, createdAt:Date.now(), films:[]};
+      S.cols.push(col);
+    } else {
+      col = S.cols.find(c => c.id === f.col.value && c.owner === me().id);
+      if (!col) return setErr(f,"form","Choose a collection.");
+    }
+    let added = 0, skipped = 0;
+    ids.forEach(id => { if (col.films.some(x => x.id === id)) skipped++; else { col.films.push({id, note:f.elements["note-" + id].value.trim()}); added++; } });
+    if (f.dataset.conv) delete S.selected[f.dataset.conv];
+    toast(`Saved ${added} film${added === 1 ? "" : "s"} to “${esc(col.title)}”.${skipped ? ` ${skipped} already there.` : ""}${col.isPublic ? "" : " It's private."}`);
+    location.hash = "#collections/" + col.id;
+  },
+  "col-save"(f){
+    if (saveEditor(f)){ toast(`Changes saved. ${ILL}`); render(); }
+  },
+  "recommend"(f){
+    clearErrs(f);
+    const email = f.email.value.trim();
+    if (!EMAIL_RE.test(email)) return setErr(f,"email","Enter a valid email address, like name@example.com. Nothing was sent.");
+    const btn = $("#recBtn"), st = $("#recStatus");
+    btn.disabled = true; btn.textContent = "Sending…"; st.innerHTML = "";
+    setTimeout(() => {
+      btn.disabled = false; btn.textContent = "Send recommendation";
+      if (S.sim.sendFail){
+        S.sim.sendFail = false; syncProto();
+        st.innerHTML = `<div class="alert error" role="alert"><strong>Not sent.</strong> The email service refused the message, so nothing was delivered. Check the address or try again in a moment.</div>`;
+        return;
+      }
+      const msg = f.message.value.trim(), u = me();
+      f.hidden = true;
+      $("#recDone").hidden = false;
+      $("#recDone").innerHTML = `<div class="stack"><div class="alert ok" role="status"><strong>Sent.</strong> Your recommendation is on its way to <span class="wrap">${esc(email)}</span>.</div>
+        <div><p class="eyebrow" style="margin-bottom:8px">Email preview ${ILL}</p><div class="preview">
+          <p class="h">From: TeleScope &lt;onboarding@resend.dev&gt; · To: <span class="wrap">${esc(email)}</span></p>
+          <p style="margin-top:6px"><strong>${esc(u.name)} recommends “${esc(f.dataset.subject)}” on TeleScope</strong></p>
+          ${msg ? `<blockquote class="wrap">${esc(msg)}</blockquote>` : ""}
+          <p style="margin-top:8px">Open it: <a href="#${f.dataset.link.slice(1)}">https://telescope…${esc(f.dataset.link)}</a></p>
+          <p class="h" style="margin-top:8px">You'll be asked to sign in or create an account first.</p></div></div>
+        <div class="row"><button class="btn" data-action="rec-again">Recommend to someone else</button><a class="btn ghost" href="${f.dataset.kind === "film" ? "#discoveries" : "#explore/" + f.dataset.id}">Done</a></div></div>`;
+    }, 1200);
+  }
+};
+function saveEditor(f){
+  clearErrs(f);
+  const c = S.cols.find(x => x.id === f.dataset.col && x.owner === me().id); if (!c) return false;
+  const title = f.title.value.trim();
+  if (!title){ setErr(f,"title","A collection needs a title."); f.title.focus(); return false; }
+  if (title.length > 80){ setErr(f,"title","Keep the title under 80 characters."); return false; }
+  c.title = title; c.intro = f.intro.value.trim();
+  c.films.forEach(x => { const t = f.elements["note-" + x.id]; if (t) x.note = t.value.trim(); });
+  return true;
+}
+document.addEventListener("submit", e => { const f = e.target, k = f.dataset.form; if (!k || !FORMS[k]) return; e.preventDefault(); FORMS[k](f); });
+
+/* ---------- actions ---------- */
+const ACTIONS = {
+  fill(el){ const t = document.querySelector(`[name="${el.dataset.target}"]`); t.value = el.dataset.text; t.focus(); },
+  retry(el){ const c = myConv(el.dataset.conv); const t = c.turns[+el.dataset.turn]; c.turns.splice(+el.dataset.turn, 1); startTurn(c, t.request); renderThread(c); },
+  "clear-sel"(el){ const c = myConv(el.dataset.conv); delete S.selected[c.id]; renderThread(c); },
+  "toggle-publish"(el){
+    const f = el.closest("form"); if (!saveEditor(f)) return;
+    const c = S.cols.find(x => x.id === el.dataset.col);
+    c.isPublic = !c.isPublic; c.publishedAt = c.isPublic ? Date.now() : null;
+    toast(c.isPublic ? `Published. “${esc(c.title)}” is now first in <a href="#explore">Explore</a>.` : "Unpublished. It's private again and gone from Explore.");
+    render();
+  },
+  "remove-film"(el){
+    const f = el.closest("form"); saveEditor(f);
+    const c = S.cols.find(x => x.id === el.dataset.col);
+    c.films = c.films.filter(x => x.id !== el.dataset.film);
+    toast(`Removed ${esc(FILMS[el.dataset.film].t)}.`); render();
+  },
+  "ask-delete"(){ $("#confirmDelete").hidden = false; },
+  "cancel-delete"(){ $("#confirmDelete").hidden = true; },
+  "delete-col"(el){ const c = S.cols.find(x => x.id === el.dataset.col); S.cols = S.cols.filter(x => x !== c); toast(`Deleted “${esc(c.title)}”.`); location.hash = "#collections"; },
+  "use-mine"(){ const i = $("#f-email"); i.value = me().email; i.focus(); },
+  "rec-again"(){ const f = $("#recForm"); f.reset(); f.hidden = false; $("#recDone").hidden = true; $("#msgCount").textContent = "0"; $("#recStatus").innerHTML = ""; f.email.focus(); }
+};
+document.addEventListener("click", e => { const el = e.target.closest("[data-action]"); if (!el || !ACTIONS[el.dataset.action]) return; e.preventDefault(); ACTIONS[el.dataset.action](el, e); });
+
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.matches("[data-pick]")){
+    const set = S.selected[t.dataset.conv] ||= new Set();
+    t.checked ? set.add(t.dataset.pick) : set.delete(t.dataset.pick);
+    t.closest(".film").classList.toggle("sel", t.checked);
+    renderSelbar(myConv(t.dataset.conv));
+  }
+  if (t.name === "mode"){
+    document.querySelectorAll(".radio").forEach(r => r.classList.toggle("on", r.dataset.mode === t.value));
+    $("#mode-new").hidden = t.value !== "new"; $("#mode-existing").hidden = t.value !== "existing";
+  }
+  if (t.matches("[data-sim]")) S.sim[t.dataset.sim] = t.checked;
+});
+document.addEventListener("input", e => { if (e.target.id === "f-message") $("#msgCount").textContent = e.target.value.length; });
+
+/* ---------- prototype controls ---------- */
+function syncProto(){ document.querySelectorAll("[data-sim]").forEach(i => i.checked = S.sim[i.dataset.sim]); }
+$("#badgeToggle").addEventListener("click", e => {
+  const on = document.body.classList.toggle("hide-badges");
+  e.currentTarget.setAttribute("aria-pressed", String(!on));
+});
+$("#protoToggle").addEventListener("click", e => {
+  const p = $("#protoPanel"); p.hidden = !p.hidden; e.currentTarget.setAttribute("aria-expanded", String(!p.hidden));
+});
+document.addEventListener("click", e => { if (!e.target.closest("#proto")) { $("#protoPanel").hidden = true; $("#protoToggle").setAttribute("aria-expanded","false"); } });
+
+render();
+</script>
+</body>
+</html>
