@@ -11,7 +11,7 @@
     "test": "vitest run",
     "verify:fast": "npm run typecheck && vitest run",
     "verify:full": "vitest run && eslint && next build",
-    "smoke": "node scripts/smoke.mjs",
+    "smoke": "node scripts/smoke.mjs https://telescope-emada1.vercel.app",
     "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
