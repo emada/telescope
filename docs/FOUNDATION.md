@@ -1,5 +1,5 @@
 # TeleScope: Foundation
-Approving this authorises only the preparation below: not the spec, the plan or any feature.
+Approving this authorises only the preparation below; not the spec, the plan or any feature.
 
 ## Vision and users
 TeleScope is a conversational film discovery app: people describe a film experience in their own words and get a few films that fit, each with an explanation. It is about discovery, not accumulation, and favours hidden gems over popularity. Users are the curious viewer and the curator; "The same person can be both." [you said]
