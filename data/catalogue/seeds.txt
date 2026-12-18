@@ -1,0 +1,122 @@
+# English Wikipedia article titles, one per line. The script keeps the first 100
+# that resolve to a Wikidata film with an IMDb id. Lines after the first 100 valid
+# entries are reserves. A few well-known titles come first, for contrast.
+Stalker (1979 film)
+Seven Samurai
+Amélie
+Parasite (2019 film)
+Spirited Away
+Pan's Labyrinth
+Bicycle Thieves
+Mulholland Drive (film)
+City of God (2002 film)
+Paris, Texas (film)
+The Spirit of the Beehive
+Cría Cuervos
+Wanda (film)
+Killer of Sheep
+Daisies (film)
+The Cremator
+Valerie and Her Week of Wonders
+Marketa Lazarová
+The Color of Pomegranates
+Come and See
+The Ascent (1977 film)
+Wings (1966 film)
+Touki Bouki
+Black Girl (1966 film)
+Hyenas (film)
+Yeelen
+Timbuktu (2014 film)
+Close-Up (1990 film)
+Where Is the Friend's House?
+The Cow (1969 film)
+Charulata
+The Cloud-Capped Star
+Elippathayam
+A Brighter Summer Day
+The Time to Live and the Time to Die
+Dust in the Wind (film)
+Platform (2000 film)
+Still Life (2006 film)
+Peppermint Candy
+Poetry (2010 film)
+Burning (2018 film)
+The Housemaid (1960 film)
+Tampopo
+After Life (1998 film)
+Maborosi (film)
+Woman in the Dunes
+Onibaba (film)
+The Insect Woman
+Pale Flower
+Funeral Parade of Roses
+Floating Weeds
+Sansho the Bailiff
+Memories of Underdevelopment
+I Am Cuba
+Lucía (film)
+La Ciénaga (film)
+The Headless Woman (film)
+Zama (film)
+Embrace of the Serpent
+Los Olvidados
+Macario (1960 film)
+Pixote
+Black God, White Devil
+Bye Bye Brasil
+The Turin Horse
+Werckmeister Harmonies
+The Round-Up (1966 film)
+Szindbád
+The Saragossa Manuscript (film)
+Knife in the Water
+Ida (film)
+Hard to Be a God (film)
+The Cuckoo (film)
+The Return (2003 film)
+Dogtooth (film)
+Landscape in the Mist
+Eternity and a Day
+Kes (film)
+Local Hero
+Morvern Callar (film)
+Ratcatcher (1999 film)
+Le Trou
+Army of Shadows
+Cléo from 5 to 7
+Vagabond (1985 film)
+Beau Travail
+Céline and Julie Go Boating
+Eyes Without a Face
+Rosetta (film)
+Toto the Hero
+Songs from the Second Floor
+The Phantom Carriage
+Babette's Feast
+The Celebration
+Tabu (2012 film)
+Uncle Boonmee Who Can Recall His Past Lives
+Tropical Malady
+Walkabout (film)
+Wake in Fright
+Ten Canoes
+Daughters of the Dust
+Ganja & Hess
+Nothing but a Man
+Carnival of Souls
+Two-Lane Blacktop
+Fat City (film)
+Old Joy
+Wendy and Lucy
+Court (film)
+Ship of Theseus (film)
+Wadjda
+Theeb
+Head-On (film)
+Goodbye, Dragon Inn
+Days of Being Wild
+Kontroll
+L'Atalante
+Au Hasard Balthazar
+Picnic at Hanging Rock (film)
