@@ -1,0 +1,100 @@
+{
+  "curators": [
+    {
+      "key": "margot",
+      "email": "margot.lindqvist.demo@example.com",
+      "display_name": "Margot Lindqvist"
+    },
+    {
+      "key": "tomas",
+      "email": "tomas.okafor.demo@example.com",
+      "display_name": "Tomás Okafor"
+    }
+  ],
+  "collections": [
+    {
+      "curator": "margot",
+      "title": "Walking Away",
+      "introduction": "People who step off the path they were given — not to find themselves in a postcard sense, but because staying put had become impossible. None of these films sells the open road as freedom; each asks what leaving actually costs.",
+      "published_days_ago": 6,
+      "films": [
+        {
+          "id": "Q2298257",
+          "note": "Varda reconstructs a young drifter's last winter through the people she brushed against. Mona refuses every role offered to her, and the film refuses to explain her — which is exactly its power."
+        },
+        {
+          "id": "Q381528",
+          "note": "Barbara Loden wrote, directed and played Wanda, a woman who simply lets go of a marriage and children she never chose. Grainy, unglamorous and decades ahead of its time."
+        },
+        {
+          "id": "Q1811058",
+          "note": "A woman and her dog on the way to work in Alaska, stalled in an Oregon town when the car breaks down. Reichardt makes a few dollars feel like a cliff edge."
+        },
+        {
+          "id": "Q2018403",
+          "note": "Two old friends drive into the Cascades looking for a hot spring. Almost nothing happens, and yet you feel the whole distance between the lives they chose."
+        },
+        {
+          "id": "Q737109",
+          "note": "Two nameless men race a primer-grey Chevy across America with no destination worth naming. The most existential road movie of the 1970s."
+        }
+      ]
+    },
+    {
+      "curator": "tomas",
+      "title": "Time Moving Through a Room",
+      "introduction": "Taiwanese and Chinese cinema that lets history arrive slowly, through families, friendships and small towns. Long takes, patient framing, and the sense that the large events are always happening just off screen.",
+      "published_days_ago": 4,
+      "films": [
+        {
+          "id": "Q710745",
+          "note": "Edward Yang's four-hour portrait of teenage gangs in early-1960s Taipei. It takes its time, and by the end you know a whole generation's fears by heart."
+        },
+        {
+          "id": "Q697070",
+          "note": "Hou Hsiao-hsien's memory of growing up in a family that came from the mainland expecting to go back. Grief is handled with extraordinary restraint."
+        },
+        {
+          "id": "Q700474",
+          "note": "A young couple leave their mining village for work in Taipei. Hou films first love and distance with a tenderness that never tips into nostalgia."
+        },
+        {
+          "id": "Q197412",
+          "note": "Jia Zhangke follows a provincial theatre troupe through the 1980s as state songs give way to pop. Change arrives as a slow drift rather than a revolution."
+        },
+        {
+          "id": "Q1371155",
+          "note": "Two people search for their spouses in a town being dismantled for the Three Gorges Dam. Haunting images of a place disappearing while people still live in it."
+        }
+      ]
+    },
+    {
+      "curator": "margot",
+      "title": "Dreams from the Eastern Bloc",
+      "introduction": "Playful, feverish and strange: films from Czechoslovakia, Poland, Hungary and the Soviet Caucasus that found ways to be wildly free in form under systems that were not. Start anywhere; none of them plays by the rules.",
+      "published_days_ago": 2,
+      "films": [
+        {
+          "id": "Q910705",
+          "note": "Two young women decide that since the world is spoiled, they will be spoiled too. Chytilová's collage of colour filters, food and mischief still feels anarchic."
+        },
+        {
+          "id": "Q3178853",
+          "note": "A crematorium manager in 1930s Prague with very polite manners and a growing ideology. Darkly funny, and genuinely unsettling in how smoothly it slides."
+        },
+        {
+          "id": "Q2342429",
+          "note": "A soldier finds a book that pulls him into stories within stories within stories. Wojciech Has builds a labyrinth you are happy to get lost in."
+        },
+        {
+          "id": "Q1298736",
+          "note": "An ageing seducer drifts through memories of women, meals and seasons. Huszárik's editing makes recollection feel like taste and touch."
+        },
+        {
+          "id": "Q2235380",
+          "note": "Parajanov tells the life of the poet Sayat-Nova in tableaux rather than scenes. More like illuminated manuscript than narrative film — let it wash over you."
+        }
+      ]
+    }
+  ]
+}
