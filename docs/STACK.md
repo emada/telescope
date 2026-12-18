@@ -16,8 +16,8 @@ For docs/FOUNDATION.md and docs/SPEC.md. Defaults from the human's preferences; 
 | auth | Supabase Auth (email sign-in), PostgreSQL Row Level Security | preference |
 | email | Resend (free plan: delivers only to the account owner's address) | preference · human |
 | llm provider | Anthropic (Claude API) | preference |
-| embeddings | Voyage AI via MongoDB Atlas Model API | preference |
-| embeddings endpoint | https://ai.mongodb.com/v1/embeddings | preference |
+| embeddings | Voyage AI, direct API | human: the provided key is a Voyage AI key, rejected by the MongoDB Atlas Model API (p-discovery-pilot) |
+| embeddings endpoint | https://api.voyageai.com/v1/embeddings | human: same model and request shape; verified by p-discovery-pilot |
 | embedding model | voyage-4-large | preference |
 | vector storage | Supabase pgvector | preference |
 | cli | vercel, supabase | preference |
