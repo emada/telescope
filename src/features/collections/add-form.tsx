@@ -1,7 +1,7 @@
 "use client";
 // Save films selected in a discovery to a new or an existing collection, each
 // with a note prefilled from TeleScope's explanation (R7).
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { FilmCard } from "@/components/film";
 import type { FilmCardData } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
@@ -29,17 +29,20 @@ export function AddToCollectionForm({
   const [state, action, pending] = useActionState<CollectionFormState, FormData>(addToCollection, {});
   const [mode, setMode] = useState<"new" | "existing">("new");
   const errors = state.fieldErrors;
+  // Unique ids: Next keeps recently visited pages mounted (hidden), so fixed ids would collide.
+  const uid = useId();
 
   return (
     <form action={action} noValidate className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <input type="hidden" name="films" value={films.map((f) => f.film.id).join(",")} />
 
-      <section aria-labelledby="add-films-heading" className="flex min-w-0 flex-col gap-4">
-        <h2 id="add-films-heading" className="text-xs tracking-[0.12em] text-[#9b99ad] uppercase">
+      <section aria-labelledby={`${uid}films`} className="flex min-w-0 flex-col gap-4">
+        <h2 id={`${uid}films`} className="text-xs tracking-[0.12em] text-[#9b99ad] uppercase">
           Films and notes
         </h2>
         {films.map(({ film, note }) => {
-          const id = noteFieldName(film.id);
+          const name = noteFieldName(film.id);
+              const id = `${uid}${name}`;
           return (
             <FilmCard
               key={film.id}
@@ -47,7 +50,7 @@ export function AddToCollectionForm({
               explanation={
                 <TextAreaField
                   id={id}
-                  name={id}
+                  name={name}
                   label="Your note"
                   rows={4}
                   maxLength={NOTE_MAX}
@@ -85,7 +88,7 @@ export function AddToCollectionForm({
         {mode === "new" ? (
           <div className="flex flex-col gap-4">
             <TextField
-              id="title"
+              id={`${uid}title`}
               name="title"
               label="Title"
               required
@@ -95,7 +98,7 @@ export function AddToCollectionForm({
               error={errors?.title}
             />
             <TextAreaField
-              id="introduction"
+              id={`${uid}introduction`}
               name="introduction"
               label="Introduction"
               rows={3}
@@ -107,15 +110,15 @@ export function AddToCollectionForm({
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="collection" className="text-sm font-medium text-[#ecebf2]">
+            <label htmlFor={`${uid}collection`} className="text-sm font-medium text-[#ecebf2]">
               Collection
             </label>
             <select
-              id="collection"
+              id={`${uid}collection`}
               name="collection"
               className="h-10 w-full min-w-0 rounded-lg border border-[#3a3a4a] bg-[#0f0f15] px-3 text-[#ecebf2] outline-none focus-visible:border-[#e9b44c] focus-visible:ring-2 focus-visible:ring-[#e9b44c]/30"
               aria-invalid={errors?.collection ? true : undefined}
-              aria-describedby={errors?.collection ? "collection-error" : undefined}
+              aria-describedby={errors?.collection ? `${uid}collection-error` : undefined}
             >
               {choices.map((choice) => (
                 <option key={choice.id} value={choice.id}>
@@ -125,7 +128,7 @@ export function AddToCollectionForm({
               ))}
             </select>
             {errors?.collection ? (
-              <p id="collection-error" className="text-sm text-[#ff7a7a]">
+              <p id={`${uid}collection-error`} className="text-sm text-[#ff7a7a]">
                 {errors.collection}
               </p>
             ) : null}

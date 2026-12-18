@@ -3,6 +3,7 @@
 // data as the signed-in member.
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { PageHeader } from "@/components/shell";
 import { requireSessionUser } from "@/features/auth/session";
 import { discoverHref, discoveriesHref, exploreHref, parseAddToCollectionParams } from "@/lib/contracts";
@@ -24,6 +25,8 @@ import { EmptyState, filmCount, ghostButtonClass } from "./ui";
 type SearchParams = Record<string, string | string[] | undefined>;
 
 export async function OwnCollectionsScreen() {
+  // The session belongs to the request: never prerender past this point.
+  await connection();
   const user = await requireSessionUser();
   const db = await createClient();
   const collections = await listOwnCollections(db, user.id);
@@ -31,6 +34,8 @@ export async function OwnCollectionsScreen() {
 }
 
 export async function AddToCollectionScreen({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  // The session belongs to the request: never prerender past this point.
+  await connection();
   const user = await requireSessionUser();
   const { filmIds: requested, conversationId } = parseAddToCollectionParams(await searchParams);
   const filmIds = requested.filter(isFilmId).slice(0, MAX_FILMS_PER_ADD);
@@ -96,6 +101,8 @@ export async function CollectionEditorScreen({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
+  // The session belongs to the request: never prerender past this point.
+  await connection();
   const user = await requireSessionUser();
   const { id } = await params;
   if (!isCollectionId(id)) notFound();

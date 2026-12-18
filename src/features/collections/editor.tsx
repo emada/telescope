@@ -3,7 +3,7 @@
 // a film, publish or unpublish, delete (R7, R9). Publishing and removing save
 // the form first, so nothing typed is lost.
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { FilmCard } from "@/components/film";
 import { collectionsHref, discoveriesHref, exploreHref, recommendHref } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
@@ -23,8 +23,6 @@ import {
   secondaryButtonClass,
 } from "./ui";
 
-const FORM_ID = "collection-editor";
-
 function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
     new Date(iso),
@@ -36,15 +34,18 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
     message: notice,
   });
   const errors = state.fieldErrors;
+  // Unique ids: Next keeps recently visited pages mounted (hidden), so fixed ids would collide.
+  const uid = useId();
+  const formId = `${uid}form`;
   const values = state.values;
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <form id={FORM_ID} action={action} noValidate className="flex min-w-0 flex-col gap-6">
+      <form id={formId} action={action} noValidate className="flex min-w-0 flex-col gap-6">
         <input type="hidden" name="collectionId" value={collection.id} />
         <div className={cn(panelClass, "flex flex-col gap-4")}>
           <TextField
-            id="title"
+            id={`${uid}title`}
             name="title"
             label="Title"
             required
@@ -53,7 +54,7 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
             error={errors?.title}
           />
           <TextAreaField
-            id="introduction"
+            id={`${uid}introduction`}
             name="introduction"
             label="Introduction"
             rows={3}
@@ -64,8 +65,8 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
           />
         </div>
 
-        <section aria-labelledby="editor-films-heading" className="flex min-w-0 flex-col gap-4">
-          <h2 id="editor-films-heading" className="text-xs tracking-[0.12em] text-[#9b99ad] uppercase">
+        <section aria-labelledby={`${uid}films`} className="flex min-w-0 flex-col gap-4">
+          <h2 id={`${uid}films`} className="text-xs tracking-[0.12em] text-[#9b99ad] uppercase">
             Films and notes
           </h2>
           {collection.films.length === 0 ? (
@@ -78,7 +79,8 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
             </p>
           ) : (
             collection.films.map(({ film, note }) => {
-              const id = noteFieldName(film.id);
+              const name = noteFieldName(film.id);
+              const id = `${uid}${name}`;
               return (
                 <FilmCard
                   key={film.id}
@@ -86,7 +88,7 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
                   explanation={
                     <TextAreaField
                       id={id}
-                      name={id}
+                      name={name}
                       label="Note"
                       rows={3}
                       maxLength={NOTE_MAX}
@@ -130,7 +132,7 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
 
         <button
           type="submit"
-          form={FORM_ID}
+          form={formId}
           name="intent"
           value="save"
           className={cn(primaryButtonClass, "w-full")}
@@ -140,7 +142,7 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
         </button>
         <button
           type="submit"
-          form={FORM_ID}
+          form={formId}
           name="intent"
           value={collection.isPublic ? "unpublish" : "publish"}
           className={cn(secondaryButtonClass, "w-full")}
