@@ -1,0 +1,11 @@
+{
+  "name": "discovery-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pilot": "node pilot.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
+}
