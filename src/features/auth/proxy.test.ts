@@ -96,6 +96,15 @@ describe("signed in", () => {
     expect(res.headers.get("location")).toBe("http://localhost:3000/discover");
   });
 
+  it.each(["/.//evil.com", "/%2e//evil.com", "/a/..//evil.com"])(
+    "never sends /sign-in off-site when next %s normalises to //evil.com",
+    async (next) => {
+      const res = await authProxy(request(`/sign-in?next=${encodeURIComponent(next)}`));
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/discover");
+    },
+  );
+
   it("keeps the refreshed session cookie on the response", async () => {
     refreshedCookie = { name: "sb-test-auth-token", value: "fresh" };
     const res = await authProxy(request("/collections/abc"));

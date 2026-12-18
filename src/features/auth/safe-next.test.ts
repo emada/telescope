@@ -48,6 +48,20 @@ describe("safeNext", () => {
   it("normalises dot segments without leaving the site", () => {
     expect(safeNext("/a/../../collections/x")).toBe("/collections/x");
   });
+
+  it.each([
+    ["/.//evil.com"],
+    ["/%2e//evil.com"],
+    ["/%2E//evil.com"],
+    ["/a/..//evil.com"],
+    ["/a/%2e%2e//evil.com"],
+    ["/.//evil.com/x?y=1#z"],
+    ["/%5cevil.com"],
+    ["/%5Cevil.com"],
+    ["/./%5cevil.com"],
+  ])("rejects %j, which normalises to a protocol-relative path", (raw) => {
+    expect(safeNext(raw)).toBe(DEFAULT_NEXT);
+  });
 });
 
 describe("firstParam", () => {

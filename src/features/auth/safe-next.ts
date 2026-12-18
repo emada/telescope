@@ -13,10 +13,20 @@ function hasControlCharacter(value: string): boolean {
 }
 
 /**
+ * True when a path would be read as protocol-relative (`//host`) by a browser:
+ * a second slash, a backslash, or an encoded backslash right after the first `/`.
+ */
+function isProtocolRelative(path: string): boolean {
+  return /^\/(?:\/|\\|%5c)/i.test(path);
+}
+
+/**
  * Returns `raw` as a same-site path (path + query + hash) when it is one, and
  * `fallback` otherwise. Rejects absolute URLs, protocol-relative URLs (`//x`),
  * backslashes (`/\x`, which browsers treat as `//x`), control characters and
- * the auth pages themselves (to avoid loops).
+ * the auth pages themselves (to avoid loops). The checks run again on the
+ * normalised path, since dot segments can collapse into `//` (`/.//x`,
+ * `/%2e//x` and `/a/..//x` all normalise to `//x`).
  */
 export function safeNext(raw: unknown, fallback: string = DEFAULT_NEXT): string {
   if (typeof raw !== "string") return fallback;
@@ -31,6 +41,7 @@ export function safeNext(raw: unknown, fallback: string = DEFAULT_NEXT): string 
     return fallback;
   }
   if (url.origin !== BASE) return fallback;
+  if (isProtocolRelative(url.pathname)) return fallback;
   if (isAuthPath(url.pathname)) return fallback;
 
   return `${url.pathname}${url.search}${url.hash}`;
