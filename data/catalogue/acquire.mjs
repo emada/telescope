@@ -21,14 +21,18 @@ const SEEDS = path.join(DIR, "seeds.txt");
 const CACHE = path.join(tmpdir(), "telescope-catalogue-cache");
 const TARGET = 100;
 const MIN_TEXT = 500;
-const UA = "telescope-catalogue-script/0.1 (offline catalogue build)";
+const UA = "TeleScopeCatalogue/0.1 (https://github.com/; offline catalogue build) node";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getJson(url, tries = 4) {
+async function getJson(url, tries = 6) {
   for (let i = 0; i < tries; i++) {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json" } });
+    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json", "Accept-Encoding": "gzip" } });
     if (res.ok) return res.json();
-    if (res.status === 429 || res.status >= 500) { await sleep(1000 * 2 ** i); continue; }
+    if (res.status === 429 || res.status >= 500) {
+      const wait = Number(res.headers.get("retry-after")) * 1000 || 1500 * 2 ** i;
+      console.error(`HTTP ${res.status} ${url.slice(0,60)}, retrying in ${Math.round(wait / 1000)}s`);
+      await sleep(Math.min(wait, 30000)); continue;
+    }
     throw new Error(`${res.status} ${url}`);
   }
   throw new Error(`gave up: ${url}`);
@@ -64,13 +68,44 @@ async function resolveTitles(titles) {
   return map;
 }
 
-// 2. Wikidata entities and labels
+// 2. Wikidata facts via the SPARQL endpoint (the wbgetentities API rate-limits hard).
+// Returns entity-shaped objects; labels of referenced items are cached for the
+// later "labels" call. wdt: gives best-rank (truthy) statements only.
+const SPARQL = "https://query.wikidata.org/sparql";
+const PROPS = ["P31", "P345", "P577", "P57", "P495", "P364", "P136", "P18", "P3383"];
+const LABELS = {};
 async function getEntities(ids, props) {
   const out = {};
-  for (const batch of chunks([...new Set(ids)], 50)) {
-    const j = await getJson(`${WD}?action=wbgetentities&format=json&languages=en&props=${props}&ids=${batch.join("|")}`);
-    Object.assign(out, j.entities);
+  if (props === "labels") {
+    for (const id of new Set(ids)) out[id] = { labels: LABELS[id] ? { en: { value: LABELS[id] } } : {} };
+    return out;
   }
+  for (const batch of chunks([...new Set(ids)], 60)) {
+    const q = `SELECT ?item ?itemLabel ?prop ?v ?vLabel WHERE {
+      VALUES ?item { ${batch.map((i) => "wd:" + i).join(" ")} }
+      VALUES ?prop { ${PROPS.map((p) => "wdt:" + p).join(" ")} }
+      OPTIONAL { ?item rdfs:label ?itemLabel FILTER(lang(?itemLabel) = "en") }
+      ?item ?prop ?v .
+      OPTIONAL { ?v rdfs:label ?vLabel FILTER(lang(?vLabel) = "en") }
+    }`;
+    const j = await getJson(`${SPARQL}?format=json&query=${encodeURIComponent(q)}`);
+    for (const b of j.results.bindings) {
+      const qid = b.item.value.split("/").pop();
+      const p = b.prop.value.split("/").pop();
+      const e = (out[qid] ??= { labels: {}, claims: {} });
+      if (b.itemLabel) e.labels.en = { value: b.itemLabel.value };
+      let value = b.v.value;
+      if (b.v.type === "uri" && value.startsWith("http://www.wikidata.org/entity/")) {
+        value = { id: value.split("/").pop() };
+        if (b.vLabel) LABELS[value.id] = b.vLabel.value;
+      } else if (p === "P577") value = { time: "+" + value };
+      else if (value.startsWith("http://commons.wikimedia.org/wiki/Special:FilePath/")) value = decodeURIComponent(value.split("/").pop()).replace(/_/g, " ");
+      const list = (e.claims[p] ??= []);
+      const key = JSON.stringify(value);
+      if (!list.some((c) => JSON.stringify(c.mainsnak.datavalue.value) === key)) list.push({ rank: "normal", mainsnak: { datavalue: { value } } });
+    }
+  }
+  for (const id of ids) out[id] ??= { labels: {}, claims: {} };
   return out;
 }
 const claimIds = (e, p) => (e.claims?.[p] ?? []).filter((c) => c.rank !== "deprecated").map((c) => c.mainsnak.datavalue?.value).filter(Boolean);
@@ -131,7 +166,7 @@ async function main() {
     if (cands.some((c) => c.qid === r.qid)) { rejected.push({ seed: s, reason: "duplicate" }); continue; }
     cands.push({ seed: s, ...r });
   }
-  const ents = await getEntities(cands.map((c) => c.qid), "labels|claims|sitelinks");
+  const ents = await getEntities(cands.map((c) => c.qid), "claims");
   const films = [];
   for (const c of cands) {
     if (films.length >= TARGET) break;
