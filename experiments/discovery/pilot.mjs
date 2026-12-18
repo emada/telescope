@@ -9,7 +9,9 @@ import Anthropic from "@anthropic-ai/sdk";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPORT = path.join(here, "REPORT.md");
 const SAMPLE = path.join(here, "films-sample.json");
-const EMBED_URL = "https://ai.mongodb.com/v1/embeddings";
+const EMBED_URLS = ["https://ai.mongodb.com/v1/embeddings", "https://api.voyageai.com/v1/embeddings"];
+let EMBED_URL = EMBED_URLS[0];
+const embedNotes = [];
 const EMBED_MODEL = "voyage-4-large";
 const CLAUDE_MODEL = "claude-opus-5-5";
 const SHORTLIST = 12;
@@ -52,17 +54,59 @@ function loadEnv() {
 const now = () => performance.now();
 const ms = (t) => Math.round(now() - t);
 
+function stripWikitext(s) {
+  let prev;
+  do { prev = s; s = s.replace(/\{\{[^{}]*\}\}/g, ""); } while (s !== prev); // nested templates
+  return s
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<ref[^>]*\/>/g, "")
+    .replace(/<ref[\s\S]*?<\/ref>/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[\[(?:File|Image|Category):[^\]]*(?:\[\[[^\]]*\]\][^\]]*)*\]\]/gi, "")
+    .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2")
+    .replace(/\[\[([^\]]*)\]\]/g, "$1")
+    .replace(/'{2,}/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function fetchRaw(title, depth = 0) {
+  const u = `https://en.wikipedia.org/w/index.php?title=${encodeURIComponent(title.replace(/ /g, "_"))}&action=raw`;
+  const r = await fetch(u, { headers: { "User-Agent": "discovery-pilot/0.1 (research script)" } });
+  if (!r.ok) return null;
+  const wt = await r.text();
+  const redirect = wt.match(/^#REDIRECT\s*\[\[([^\]#|]+)/i);
+  if (redirect && depth < 2) return fetchRaw(redirect[1], depth + 1);
+  const lead = wt.split(/\n==[^=]/)[0];
+  const plot = wt.match(/\n==\s*(Plot|Synopsis|Plot summary|Story|Premise|Content|Summary)\s*==\n([\s\S]*?)(?=\n==[^=])/i);
+  await new Promise((s) => setTimeout(s, 300));
+  return { title, text: stripWikitext(lead) + (plot ? "\n\nPlot: " + stripWikitext(plot[2]) : "") };
+}
+
 async function fetchFilms() {
   if (fs.existsSync(SAMPLE)) return JSON.parse(fs.readFileSync(SAMPLE, "utf8"));
   const films = [];
   for (const title of TITLES) {
+    // The MediaWiki action API was rate-limited (HTTP 429) from this machine; action=raw is not.
+    const raw = await fetchRaw(title);
+    if (raw) {
+      films.push({ id: films.length + 1, title: raw.title, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(raw.title.replace(/ /g, "_"))}`, text: raw.text.slice(0, 3000) });
+      continue;
+    }
     const u = new URL("https://en.wikipedia.org/w/api.php");
     Object.entries({
       action: "query", prop: "extracts|info", inprop: "url", explaintext: "1",
       exsectionformat: "plain", redirects: "1", format: "json", titles: title,
     }).forEach(([k, v]) => u.searchParams.set(k, v));
-    const r = await fetch(u, { headers: { "User-Agent": "discovery-pilot/0.1 (research script)" } });
-    const page = Object.values((await r.json()).query.pages)[0];
+    let data;
+    for (let attempt = 0; attempt < 5 && !data; attempt++) {
+      const r = await fetch(u, { headers: { "User-Agent": "discovery-pilot/0.1 (research script)", "Api-User-Agent": "discovery-pilot/0.1" } });
+      if (r.ok) data = await r.json();
+      else await new Promise((s) => setTimeout(s, 2000 * (attempt + 1)));
+    }
+    if (!data) throw new Error(`Wikipedia fetch failed for ${title}`);
+    await new Promise((s) => setTimeout(s, 400));
+    const page = Object.values(data.query.pages)[0];
     if (!page.extract) { console.warn("no text for", title); continue; }
     // Keep the lead plus the plot: cut before reception/production-type sections.
     const text = page.extract.split(/\n(?:Cast|Production|Reception|Release|Accolades|Soundtrack|Critical reception|Box office|References)\n/)[0];
@@ -73,11 +117,24 @@ async function fetchFilms() {
 }
 
 async function embed(inputs, inputType) {
-  const r = await fetch(EMBED_URL, {
+  const r = await embedAt(EMBED_URL, inputs, inputType);
+  if (r.status === 403 && EMBED_URL === EMBED_URLS[0]) {
+    embedNotes.push(`${EMBED_URLS[0]} returned 403 (the key is not a MongoDB Atlas key); fell back to ${EMBED_URLS[1]}`);
+    EMBED_URL = EMBED_URLS[1];
+    return embed(inputs, inputType);
+  }
+  return parseEmbed(r);
+}
+
+async function embedAt(url, inputs, inputType) {
+  return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.VOYAGE_API_KEY}` },
     body: JSON.stringify({ model: EMBED_MODEL, input: inputs, input_type: inputType }),
   });
+}
+
+async function parseEmbed(r) {
   if (!r.ok) throw new Error(`embeddings HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const j = await r.json();
   return { vectors: j.data.map((d) => d.embedding), usage: j.usage };
@@ -159,6 +216,7 @@ async function main() {
   const byId = new Map(films.map((f) => [f.id, f]));
   let md = `# Discovery pilot: REPORT\n\nStatus: **results** (run ${new Date().toISOString()})\n\n`;
   md += `Setup: ${films.length} real films (Wikipedia lead + plot, up to 3,000 chars each, see films-sample.json); embeddings \`${EMBED_MODEL}\` via ${EMBED_URL} (dimension ${dim}, input_type document/query); cosine top-${SHORTLIST} shortlist; Claude \`${CLAUDE_MODEL}\` (effort low) picks up to ${PICKS} and explains. Refinement embeds the whole conversation and tells Claude which films were already shown.\n\n`;
+  if (embedNotes.length) md += `Embedding endpoint note: ${embedNotes[0]}.\n\n`;
   md += `Timings: Wikipedia fetch ${timings.fetchFilms} ms (cached after first run); embedding ${films.length} documents ${timings.embedDocs} ms (${docs.usage?.total_tokens ?? "?"} tokens).\n\n`;
   for (const r of rounds) {
     md += `## ${r.name === "initial" ? "Initial request" : "Refined request"}\n\n> ${r.req}\n\n`;
