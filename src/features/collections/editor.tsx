@@ -42,6 +42,23 @@ export function CollectionEditor({ collection, notice }: { collection: OwnCollec
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <form id={formId} action={action} noValidate className="flex min-w-0 flex-col gap-6">
+        {/* The form's default button, so Enter in a field saves. Without it the
+            first submit button in the form is a film's Remove (Save sits in the
+            aside, after the form), and Enter would remove that film. Visually
+            hidden rather than display:none so every browser still uses it for
+            implicit submission; kept out of the tab order and the a11y tree,
+            since the visible Save button does the same thing. */}
+        <button
+          type="submit"
+          name="intent"
+          value="save"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+          disabled={pending}
+        >
+          Save changes
+        </button>
         <input type="hidden" name="collectionId" value={collection.id} />
         <div className={cn(panelClass, "flex flex-col gap-4")}>
           <TextField
