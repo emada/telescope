@@ -172,7 +172,7 @@ async function main() {
     if (films.length >= TARGET) break;
     const e = ents[c.qid];
     const imdb = claimIds(e, "P345").find((v) => /^tt\d+$/.test(v));
-    const isFilm = claimIds(e, "P31").some((v) => ["Q11424", "Q24862", "Q506240", "Q202866", "Q24869", "Q17123180"].includes(v.id));
+    const isFilm = claimIds(e, "P31").some((v) => ["Q11424", "Q24862", "Q506240", "Q202866", "Q24869", "Q17123180", "Q29168811"].includes(v.id));
     if (!imdb || !isFilm) { rejected.push({ seed: c.seed, reason: !imdb ? "no IMDb id" : "not a film item" }); continue; }
     const years = claimIds(e, "P577").map((v) => Number(v.time.slice(1, 5))).filter(Boolean);
     const image = claimIds(e, "P3383")[0] ?? claimIds(e, "P18")[0] ?? null;
